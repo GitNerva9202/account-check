@@ -1,0 +1,43 @@
+name: account-check
+
+# 检查账号是否被封禁或标记，每个账号一个 job。用户名来自 USERS Secret（JSON 数组），
+# job 名和日志只显示序号（从 1 开始），不显示用户名。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      accounts: ${{ steps.list.outputs.accounts }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s scripts -p "test_*.py"
+      - id: list
+        env:
+          USERS: ${{ secrets.USERS }}
+        run: echo "accounts=$(python3 scripts/check_account.py count)" >> "$GITHUB_OUTPUT"
+
+  check:
+    needs: plan
+    name: 账号 ${{ matrix.account }}
+    strategy:
+      fail-fast: false
+      matrix:
+        account: ${{ fromJSON(needs.plan.outputs.accounts) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: 检查账号公开视图
+        env:
+          USERS: ${{ secrets.USERS }}
+        run: python3 scripts/check_account.py check ${{ matrix.account }}
